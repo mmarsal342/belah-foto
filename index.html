@@ -49,6 +49,7 @@
     .range input { grid-column:1/-1; width:100%; margin:1px 0 3px; height:20px }
     .edge-style { display:grid; gap:4px; margin-bottom:8px; font-size:.875rem }
     .edge-style select { width:100%; appearance:none; border:1px solid var(--line); border-radius:8px; padding:.42rem 2rem .42rem .55rem; color:var(--ink); background:linear-gradient(45deg,transparent 50%,var(--ink) 50%) right 15px center/5px 5px no-repeat,linear-gradient(135deg,var(--ink) 50%,transparent 50%) right 10px center/5px 5px no-repeat,var(--card) }
+    .split-controls { border:0; padding:0; margin:0; min-width:0 }
     input[type=range], input[type=checkbox] { accent-color:var(--accent) }
     output { color:var(--muted); font-variant-numeric:tabular-nums }
     .segments { display:flex; gap:6px; margin-bottom:6px }
@@ -74,16 +75,20 @@
     .camera-head { padding:10px 14px; display:flex; justify-content:space-between; align-items:center; gap:8px }
     .camera-head h2 { font-size:1.05rem; margin:0 }
     .camera-stage { position:relative; min-width:0; min-height:0; display:grid; place-items:center; background:#211c19; color:#fff1de }
+    .camera-views { display:flex; align-items:center; justify-content:center; gap:4px; max-width:100%; max-height:100% }
+    .camera-views[hidden] { display:none }
     .camera-frame { position:relative; overflow:hidden; cursor:grab; touch-action:none }
+    #camera-old-frame { background:#302822 }
     .camera-frame:active { cursor:grabbing }
     .camera-frame video, .camera-frame img { position:absolute; display:block; pointer-events:none }
-    .camera-frame video { inset:0; width:100%; height:100% }
+    .camera-frame video { top:0; left:0; width:100%; height:100%; object-fit:fill }
     .camera-frame img { max-width:none; max-height:none }
     .camera-stage p { position:absolute; text-align:center; margin:12px; padding:8px 12px; background:#211c19; border-radius:8px }
     .camera-controls { display:grid; grid-template-columns:1fr 1fr; column-gap:15px; padding:8px 14px max(12px,env(safe-area-inset-bottom)) }
     .camera-controls p { grid-column:1/-1; margin:2px 0 6px; color:var(--muted); font-size:.875rem }
     .camera-controls .range input { height:28px }
     .camera-controls button { grid-column:1/-1; min-height:44px }
+    .camera-controls .edge-style { margin-bottom:0 }
     #camera-retry { margin-bottom:6px }
     @media (max-width:790px) {
       .grid { grid-template-columns:1fr }
@@ -131,12 +136,17 @@
           </div>
         </section>
         <section>
-          <h2>Garis belah</h2>
-          <label class="edge-style">Bentuk tepi
-            <select id="edge-style"><option value="straight">Lurus</option><option value="zigzag">Zigzag</option><option value="fibers">Serabut</option></select>
+          <h2>Tata letak</h2>
+          <label class="edge-style">Susunan foto
+            <select id="photo-layout"><option value="split">Garis belah</option><option value="side">Berdampingan</option></select>
           </label>
-          <label class="range">Posisi <output id="split-value" for="split"></output><input id="split" type="range" min="1" max="99" step=".1" value="50"></label>
-          <label class="range">Kelembutan <output id="feather-value" for="feather"></output><input id="feather" type="range" min="0" max="20" value="6"></label>
+          <fieldset id="split-controls" class="split-controls">
+            <label class="edge-style">Bentuk tepi
+              <select id="edge-style"><option value="straight">Lurus</option><option value="zigzag">Zigzag</option><option value="fibers">Serabut</option></select>
+            </label>
+            <label class="range">Posisi <output id="split-value" for="split"></output><input id="split" type="range" min="1" max="99" step=".1" value="50"></label>
+            <label class="range">Kelembutan <output id="feather-value" for="feather"></output><input id="feather" type="range" min="0" max="20" value="6"></label>
+          </fieldset>
         </section>
         <section>
           <div class="row"><h2>Posisi dan skala</h2><button class="subtle" id="reset" type="button">Reset posisi</button></div>
@@ -163,12 +173,21 @@
   <dialog id="camera-dialog" class="camera" aria-labelledby="camera-title">
     <div class="camera-head"><h2 id="camera-title">Cocokkan foto di kamera</h2><button id="close-camera" type="button" autofocus>Tutup</button></div>
     <div id="camera-stage" class="camera-stage">
-      <div id="camera-frame" class="camera-frame" hidden>
-        <video id="camera-video" autoplay playsinline muted aria-label="Pratinjau kamera"></video>
+      <div id="camera-views" class="camera-views" hidden>
+        <div id="camera-old-frame" class="camera-frame" hidden></div>
+        <div id="camera-frame" class="camera-frame">
+          <video id="camera-video" autoplay playsinline muted aria-label="Pratinjau kamera"></video>
+        </div>
       </div>
       <p id="camera-status" role="status">Menyiapkan kamera…</p>
     </div>
     <div class="camera-controls">
+      <label class="edge-style">Orientasi
+        <select id="camera-orientation"><option value="auto">Otomatis</option><option value="portrait">Potret (3:4)</option><option value="landscape">Lanskap (4:3)</option></select>
+      </label>
+      <label class="edge-style">Tampilan kamera
+        <select id="camera-layout"><option value="overlay">Tumpuk transparan</option><option value="side">Berdampingan</option></select>
+      </label>
       <label class="range">Opasitas foto lama <output id="opacity-value" for="camera-opacity">50%</output><input id="camera-opacity" type="range" min="0" max="100" value="50"></label>
       <label class="range">Skala foto lama <output id="camera-zoom-value" for="camera-zoom">100%</output><input id="camera-zoom" type="range" min="50" max="250" value="100"></label>
       <p>Geser foto acuan di layar atau gerakkan HP sampai objeknya pas.</p>
@@ -194,9 +213,12 @@
     const camera = $('camera-dialog');
     const cameraVideo = $('camera-video');
     const cameraFrame = $('camera-frame');
+    const cameraOldFrame = $('camera-old-frame');
+    const cameraViews = $('camera-views');
     const cameraStage = $('camera-stage');
     let cameraSession = null;
     let cameraOpacity = 50;
+    let comparisonFrame = null;
 
     function decode(url) {
       return new Promise((resolve, reject) => {
@@ -269,21 +291,25 @@
       ctx.drawImage(strip, divider - edge, 0);
     }
 
-    function draw(target, viewport, boxes, split, stacked) {
+    function draw(target, viewport, boxes, {split = false, stacked = false, paired = false} = {}) {
       const ctx = target.getContext('2d');
       const {width, height} = target;
       ctx.setTransform(1,0,0,1,0,0);
       ctx.clearRect(0,0,width,height);
+      if (paired) {
+        ctx.fillStyle = '#241f1b';
+        ctx.fillRect(0,0,width,height);
+      }
       ctx.imageSmoothingQuality = 'high';
       const rx = width / viewport.w;
       const ry = height / viewport.h;
-      const divider = Math.round(width * Number($('split').value) / 100);
+      const divider = Math.round(width * (paired ? .5 : Number($('split').value) / 100));
       const feather = Number($('feather').value);
       const style = $('edge-style').value;
       const room = Math.min(divider, width - divider);
       const amplitude = style === 'straight' ? 0 : Math.min(room / 2, width * (style === 'zigzag' ? .023 : .018));
       const softness = Math.min(room - amplitude, width * feather / 200);
-      const edge = split ? Math.ceil(amplitude + softness) : 0;
+      const edge = split && !paired ? Math.ceil(amplitude + softness) : 0;
       const tint = stacked ? 'none' : 'sepia(' + $('sepia').value + '%)';
       const placements = boxes.map(b => b && ({x:(b.x-viewport.x)*rx,y:(b.y-viewport.y)*ry,w:b.w*rx,h:b.h*ry}));
       placements.forEach((b,i) => {
@@ -334,11 +360,19 @@
       const boxes = layers.map(layer => layer && box(layer));
       const valid = boxes.filter(Boolean);
       const crop = valid.length ? bounds(valid, true) : null;
-      const ready = valid.length === 2 && crop.w > 1 && crop.h > 1;
-      const view = overlay && valid.length ? bounds(valid, false) : ready ? crop : valid.length === 1 ? valid[0] : null;
+      const paired = valid.length === 2 && $('photo-layout').value === 'side';
+      const pane = paired ? comparisonFrame || {w:640,h:Math.max(...layers.map(layer => home(layer.photo).h))} : null;
+      const output = pane ? {x:0,y:0,w:pane.w*2,h:pane.h} : crop;
+      const outputBoxes = pane ? boxes.map((b,i) => ({
+        ...b, x:b.x + i*pane.w,
+        y:b.y + (comparisonFrame ? 0 : (pane.h - home(layers[i].photo).h)/2)
+      })) : boxes;
+      const ready = valid.length === 2 && output.w > 1 && output.h > 1;
+      const view = overlay && valid.length ? bounds(valid, false) : ready ? output : valid.length === 1 ? valid[0] : null;
       const density = ready ? Math.max(...boxes.map((b,i) => layers[i].photo.naturalWidth/b.w)) : 1;
-      const size = ready ? fit(crop, 8192, 8192, 24000000, density) : null;
-      return {boxes, crop, ready, view, size};
+      const size = ready ? fit(output, 8192, 8192, 24000000, density) : null;
+      if (paired && size && size[0] % 2) size[0] = Math.max(2,size[0]-1);
+      return {boxes, output, outputBoxes, paired, ready, view, size};
     }
 
     function render() {
@@ -362,7 +396,8 @@
       [canvas.width,canvas.height] = displaySize.map(n => Math.max(1, Math.round(n*ratio)));
       canvas.style.width = displaySize[0] + 'px';
       canvas.style.height = displaySize[1] + 'px';
-      draw(canvas,m.view,m.boxes,m.ready && !overlay,overlay);
+      if (overlay) draw(canvas,m.view,m.boxes,{stacked:true});
+      else draw(canvas,m.view,m.outputBoxes,{split:m.ready,paired:m.paired});
     }
 
     function schedule() {
@@ -386,6 +421,7 @@
         $(field + '-value').textContent = new Intl.NumberFormat('id-ID',{maximumFractionDigits:1}).format(Number($(field).value)) + '%';
       }
       $('overlay').setAttribute('aria-pressed',overlay);
+      $('split-controls').hidden = $('photo-layout').value === 'side';
       for (const side of sides) $('year-' + side).disabled = !$('show-years').checked;
       schedule();
     }
@@ -403,6 +439,19 @@
       return {x:(width - w)/2 + width*session.x,y:(height - h)/2 + height*session.y,w,h};
     }
 
+    function captureBounds() {
+      const w = cameraVideo.videoWidth;
+      const h = cameraVideo.videoHeight;
+      const orientation = $('camera-orientation').value;
+      if (!w || !h || orientation === 'auto') return {x:0,y:0,w,h};
+      const [rw,rh] = orientation === 'portrait' ? [3,4] : [4,3];
+      const scale = Math.floor(Math.min(w / rw, h / rh));
+      if (!scale) return {x:0,y:0,w,h};
+      const width = rw * scale;
+      const height = rh * scale;
+      return {x:Math.floor((w - width)/2),y:Math.floor((h - height)/2),w:width,h:height};
+    }
+
     function cameraMessage(message, retry = false) {
       $('camera-status').textContent = message;
       $('camera-status').hidden = !message;
@@ -411,17 +460,35 @@
 
     function updateCamera() {
       const session = cameraSession;
-      if (!session?.stream || !cameraVideo.videoWidth || !cameraVideo.videoHeight) return;
-      const [width,height] = fit({w:cameraVideo.videoWidth,h:cameraVideo.videoHeight},
-        Math.max(1,cameraStage.clientWidth),Math.max(1,cameraStage.clientHeight),Infinity,Infinity);
-      cameraFrame.style.width = width + 'px';
-      cameraFrame.style.height = height + 'px';
-      const placement = referenceBox(width, height, session);
+      if (!session) return;
+      const sideBySide = $('camera-layout').value === 'side';
       const reference = session.reference.photo;
+      const target = sideBySide ? cameraOldFrame : cameraFrame;
+      if (reference.parentElement !== target) target.append(reference);
+      cameraOldFrame.hidden = !sideBySide;
+      $('camera-opacity').disabled = sideBySide;
+      reference.style.opacity = sideBySide ? 1 : cameraOpacity / 100;
+      const crop = captureBounds();
+      if (!session.stream) return;
+      const gap = parseFloat(getComputedStyle(cameraViews).columnGap);
+      const availableWidth = sideBySide ? (cameraStage.clientWidth - gap)/2 : cameraStage.clientWidth;
+      const cameraSize = crop.w && crop.h ? crop : {w:4,h:3};
+      const [width,height] = fit(cameraSize,Math.max(1,availableWidth),Math.max(1,cameraStage.clientHeight),Infinity,Infinity);
+      for (const frame of [cameraOldFrame,cameraFrame]) {
+        frame.style.width = width + 'px';
+        frame.style.height = height + 'px';
+      }
+      const placement = referenceBox(width, height, session);
       for (const [property,value] of Object.entries({left:placement.x,top:placement.y,width:placement.w,height:placement.h})) {
         reference.style[property] = value + 'px';
       }
-      reference.style.opacity = cameraOpacity / 100;
+      if (!crop.w || !crop.h) return;
+      const sx = width / crop.w;
+      const sy = height / crop.h;
+      cameraVideo.style.left = -crop.x * sx + 'px';
+      cameraVideo.style.top = -crop.y * sy + 'px';
+      cameraVideo.style.width = cameraVideo.videoWidth * sx + 'px';
+      cameraVideo.style.height = cameraVideo.videoHeight * sy + 'px';
       const ready = cameraVideo.readyState >= 2 && session.stream.getVideoTracks().some(track => track.readyState === 'live');
       $('snap').disabled = !ready || session.capturing;
       if (ready && !session.capturing) cameraMessage('');
@@ -432,7 +499,7 @@
       session.stream = null;
       stream?.getTracks().forEach(track => track.stop());
       cameraVideo.srcObject = null;
-      cameraFrame.hidden = true;
+      cameraViews.hidden = true;
       $('snap').disabled = true;
     }
 
@@ -468,10 +535,10 @@
           releaseCamera(session);
           cameraMessage('Kamera terputus. Buka lagi untuk melanjutkan.', true);
         }));
-        cameraFrame.style.width = '100%';
-        cameraFrame.style.height = '100%';
-        cameraFrame.hidden = false;
+        cameraVideo.style.cssText = '';
+        cameraViews.hidden = false;
         cameraVideo.srcObject = stream;
+        updateCamera();
         await cameraVideo.play();
         if (cameraSession === session) updateCamera();
       } catch (error) {
@@ -498,10 +565,10 @@
       const reference = layers[0];
       cameraSession = {reference, x:0, y:0, zoom:100, stream:null};
       reference.photo.alt = '';
-      cameraFrame.append(reference.photo);
       $('camera-zoom').value = 100;
       $('camera-zoom-value').textContent = '100%';
       camera.showModal();
+      updateCamera();
       startCamera();
     });
     $('close-camera').addEventListener('click',closeCamera);
@@ -509,6 +576,8 @@
     camera.addEventListener('close',() => { if (!camera.open) closeCamera(); });
     window.addEventListener('pagehide',closeCamera);
     $('camera-retry').addEventListener('click',startCamera);
+    $('camera-layout').addEventListener('change',updateCamera);
+    $('camera-orientation').addEventListener('change',updateCamera);
     for (const eventName of ['loadedmetadata','loadeddata','playing','resize']) {
       cameraVideo.addEventListener(eventName,updateCamera);
     }
@@ -524,13 +593,13 @@
       $('camera-zoom-value').textContent = cameraSession.zoom + '%';
       updateCamera();
     });
-    cameraFrame.addEventListener('pointerdown',event => {
+    cameraViews.addEventListener('pointerdown',event => {
       const session = cameraSession;
-      if (!session?.stream || session.capturing || event.button !== 0) return;
-      cameraFrame.setPointerCapture(event.pointerId);
+      if (!session?.stream || session.capturing || event.button !== 0 || !event.target.closest('.camera-frame')) return;
+      cameraViews.setPointerCapture(event.pointerId);
       session.drag = {id:event.pointerId, x:event.clientX,y:event.clientY,startX:session.x,startY:session.y};
     });
-    cameraFrame.addEventListener('pointermove',event => {
+    cameraViews.addEventListener('pointermove',event => {
       const session = cameraSession;
       const drag = session?.drag;
       if (!drag || drag.id !== event.pointerId) return;
@@ -539,7 +608,7 @@
       updateCamera();
     });
     for (const name of ['pointerup','pointercancel','lostpointercapture']) {
-      cameraFrame.addEventListener(name,event => {
+      cameraViews.addEventListener(name,event => {
         if (cameraSession?.drag?.id === event.pointerId) cameraSession.drag = null;
       });
     }
@@ -553,12 +622,14 @@
       let url;
       try {
         const still = document.createElement('canvas');
-        still.width = cameraVideo.videoWidth;
-        still.height = cameraVideo.videoHeight;
-        still.getContext('2d').drawImage(cameraVideo, 0, 0);
+        const crop = captureBounds();
+        still.width = crop.w;
+        still.height = crop.h;
+        still.getContext('2d').drawImage(cameraVideo,crop.x,crop.y,crop.w,crop.h,0,0,crop.w,crop.h);
         const width = 640;
         const height = width * still.height / still.width;
         const reference = referenceBox(width,height,session);
+        const sideBySide = $('camera-layout').value === 'side';
         const blob = await new Promise(resolve => still.toBlob(resolve,'image/jpeg',.95));
         if (!blob) throw new Error('Camera frame could not be encoded');
         if (cameraSession !== session) return;
@@ -568,6 +639,8 @@
         requests[1]++;
         layers[0] = {...session.reference,base:reference,...defaultLayer()};
         layers[1] = {photo,base:{x:0,y:0,w:width,h:height},name:'Jepretan kamera',...defaultLayer()};
+        comparisonFrame = {w:width,h:height};
+        if (sideBySide) $('photo-layout').value = 'side';
         overlay = false;
         active = 1;
         closeCamera();
@@ -600,6 +673,7 @@
             $('camera-note').textContent = '';
           }
           layers[i] = {photo,base:home(photo),name:file.name,...defaultLayer()};
+          comparisonFrame = null;
           active = i;
           sync();
         } catch {
@@ -621,6 +695,10 @@
       });
     }
     $('edge-style').addEventListener('change',schedule);
+    $('photo-layout').addEventListener('change',() => {
+      overlay = false;
+      sync();
+    });
     $('show-years').addEventListener('change',sync);
     $('overlay').addEventListener('click',() => { overlay = !overlay; sync(); });
     $('reset').addEventListener('click',() => {
@@ -652,7 +730,7 @@
       schedule();
       const result = document.createElement('canvas');
       [result.width,result.height] = m.size;
-      draw(result,m.crop,m.boxes,true,false);
+      draw(result,m.output,m.outputBoxes,{split:true,paired:m.paired});
       const years = sides.map(side => $('year-' + side).value).filter(Boolean);
       result.toBlob(blob => {
         saving = false;
