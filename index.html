@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Gabungkan dua foto, atur garis belah, dan simpan hasilnya sebagai PNG.">
+  <meta name="description" content="Cocokkan foto lama dengan kamera HP, pilih bentuk tepi, dan simpan hasilnya sebagai PNG.">
   <title>Belah Foto — Editor before &amp; after</title>
   <style>
     :root { color-scheme: light; --ink:#28231f; --muted:#685b50; --paper:#f4efe6; --card:#fffcf6; --line:#ddd2c2; --accent:#984526; --wash:#f3e3d6 }
     *, *::before, *::after { box-sizing:border-box }
     body { margin:0; background:var(--paper); color:var(--ink); font:16px/1.45 system-ui,sans-serif }
-    button,input { font:inherit }
+    button,input,select { font:inherit }
     button { cursor:pointer }
     button, input[type=text] { border:1px solid var(--line); border-radius:9px; padding:.52rem .75rem; background:var(--card); color:var(--ink) }
     button:hover { border-color:var(--accent) }
@@ -32,6 +32,7 @@
     .editor-head { border-bottom:1px solid var(--line) }
     .editor-foot { border-top:1px solid var(--line); color:var(--muted); font-size:.87rem }
     .editor-head button { font-size:.875rem }
+    .editor-tools { display:flex; flex-wrap:wrap; gap:6px }
     .stage { height:clamp(300px,57vh,690px); padding:18px; display:grid; place-items:center; background:#241f1b; color:#fff1de }
     .stage canvas { display:block; max-width:100%; max-height:100%; touch-action:none; cursor:grab }
     .stage canvas:active { cursor:grabbing }
@@ -46,6 +47,8 @@
     .file span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted); font-size:.8125rem }
     .range { display:grid; grid-template-columns:1fr auto; gap:0 8px; align-items:center; margin-top:4px; font-size:.875rem }
     .range input { grid-column:1/-1; width:100%; margin:1px 0 3px; height:20px }
+    .edge-style { display:grid; gap:4px; margin-bottom:8px; font-size:.875rem }
+    .edge-style select { width:100%; appearance:none; border:1px solid var(--line); border-radius:8px; padding:.42rem 2rem .42rem .55rem; color:var(--ink); background:linear-gradient(45deg,transparent 50%,var(--ink) 50%) right 15px center/5px 5px no-repeat,linear-gradient(135deg,var(--ink) 50%,transparent 50%) right 10px center/5px 5px no-repeat,var(--card) }
     input[type=range], input[type=checkbox] { accent-color:var(--accent) }
     output { color:var(--muted); font-variant-numeric:tabular-nums }
     .segments { display:flex; gap:6px; margin-bottom:6px }
@@ -63,6 +66,25 @@
     .download:hover:enabled { background:#74341d }
     #status { color:#7c331d; font-size:.875rem; margin:7px 0 0 }
     #status:empty { display:none }
+    #camera-note { margin:0; width:100%; color:var(--accent) }
+    #camera-note:empty { display:none }
+    .camera { width:min(940px,calc(100% - 24px)); max-width:none; height:min(780px,calc(100% - 24px)); height:min(780px,calc(100dvh - 24px)); max-height:none; padding:0; color:var(--ink); background:var(--card); border:1px solid var(--line); border-radius:15px; overflow:auto }
+    .camera[open] { display:grid; grid-template-rows:auto minmax(170px,1fr) auto }
+    .camera::backdrop { background:rgb(23 18 15 / 76%) }
+    .camera-head { padding:10px 14px; display:flex; justify-content:space-between; align-items:center; gap:8px }
+    .camera-head h2 { font-size:1.05rem; margin:0 }
+    .camera-stage { position:relative; min-width:0; min-height:0; display:grid; place-items:center; background:#211c19; color:#fff1de }
+    .camera-frame { position:relative; overflow:hidden; cursor:grab; touch-action:none }
+    .camera-frame:active { cursor:grabbing }
+    .camera-frame video, .camera-frame img { position:absolute; display:block; pointer-events:none }
+    .camera-frame video { inset:0; width:100%; height:100% }
+    .camera-frame img { max-width:none; max-height:none }
+    .camera-stage p { position:absolute; text-align:center; margin:12px; padding:8px 12px; background:#211c19; border-radius:8px }
+    .camera-controls { display:grid; grid-template-columns:1fr 1fr; column-gap:15px; padding:8px 14px max(12px,env(safe-area-inset-bottom)) }
+    .camera-controls p { grid-column:1/-1; margin:2px 0 6px; color:var(--muted); font-size:.875rem }
+    .camera-controls .range input { height:28px }
+    .camera-controls button { grid-column:1/-1; min-height:44px }
+    #camera-retry { margin-bottom:6px }
     @media (max-width:790px) {
       .grid { grid-template-columns:1fr }
       .stage { height:clamp(230px,52vw,400px); padding:10px }
@@ -71,6 +93,8 @@
       .offline { display:none }
       .intro { align-items:start; flex-direction:column }
       .bar { min-height:50px }
+      .camera { width:100%; height:100%; height:100dvh; max-width:none; max-height:none; margin:0; border:0; border-radius:0 }
+      .camera-head { padding-top:max(10px,env(safe-area-inset-top)) }
     }
   </style>
 </head>
@@ -87,13 +111,16 @@
       <div class="editor">
         <div class="editor-head">
           <strong>Pratinjau</strong>
-          <button id="overlay" type="button" aria-pressed="false">Tumpuk foto</button>
+          <div class="editor-tools">
+            <button id="open-camera" type="button">Kamera</button>
+            <button id="overlay" type="button" aria-pressed="false">Tumpuk foto</button>
+          </div>
         </div>
         <div id="stage" class="stage">
           <canvas id="preview" role="img" aria-label="Pratinjau gabungan foto kiri dan kanan" hidden></canvas>
           <p id="empty" role="status">Pilih dua foto untuk mulai.</p>
         </div>
-        <div class="editor-foot"><span id="hint">Geser foto aktif langsung di pratinjau.</span><span id="size"></span></div>
+        <div class="editor-foot"><span id="hint">Geser foto aktif langsung di pratinjau.</span><span id="size"></span><p id="camera-note" role="status"></p></div>
       </div>
       <aside class="settings" aria-label="Pengaturan foto">
         <section>
@@ -105,7 +132,11 @@
         </section>
         <section>
           <h2>Garis belah</h2>
+          <label class="edge-style">Bentuk tepi
+            <select id="edge-style"><option value="straight">Lurus</option><option value="zigzag">Zigzag</option><option value="fibers">Serabut</option></select>
+          </label>
           <label class="range">Posisi <output id="split-value" for="split"></output><input id="split" type="range" min="1" max="99" step=".1" value="50"></label>
+          <label class="range">Kelembutan <output id="feather-value" for="feather"></output><input id="feather" type="range" min="0" max="20" value="6"></label>
         </section>
         <section>
           <div class="row"><h2>Posisi dan skala</h2><button class="subtle" id="reset" type="button">Reset posisi</button></div>
@@ -129,7 +160,25 @@
       </aside>
     </div>
   </main>
+  <dialog id="camera-dialog" class="camera" aria-labelledby="camera-title">
+    <div class="camera-head"><h2 id="camera-title">Cocokkan foto di kamera</h2><button id="close-camera" type="button" autofocus>Tutup</button></div>
+    <div id="camera-stage" class="camera-stage">
+      <div id="camera-frame" class="camera-frame" hidden>
+        <video id="camera-video" autoplay playsinline muted aria-label="Pratinjau kamera"></video>
+      </div>
+      <p id="camera-status" role="status">Menyiapkan kamera…</p>
+    </div>
+    <div class="camera-controls">
+      <label class="range">Opasitas foto lama <output id="opacity-value" for="camera-opacity">50%</output><input id="camera-opacity" type="range" min="0" max="100" value="50"></label>
+      <label class="range">Skala foto lama <output id="camera-zoom-value" for="camera-zoom">100%</output><input id="camera-zoom" type="range" min="50" max="250" value="100"></label>
+      <p>Geser foto acuan di layar atau gerakkan HP sampai objeknya pas.</p>
+      <button id="camera-retry" type="button" hidden>Coba lagi</button>
+      <button id="snap" class="download" type="button" disabled>Jepret</button>
+    </div>
+  </dialog>
   <script>
+    const $ = id => document.getElementById(id);
+    const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
     const defaultLayer = () => ({zoom:100, x:0, y:0});
     const sides = ['left', 'right'];
     let layers = [null, null];
@@ -142,6 +191,12 @@
     const requests = [0, 0];
     const canvas = $('preview');
     const stage = $('stage');
+    const camera = $('camera-dialog');
+    const cameraVideo = $('camera-video');
+    const cameraFrame = $('camera-frame');
+    const cameraStage = $('camera-stage');
+    let cameraSession = null;
+    let cameraOpacity = 50;
 
     function decode(url) {
       return new Promise((resolve, reject) => {
@@ -178,6 +233,42 @@
       return [Math.max(1, Math.round(geometry.w * pixelScale)), Math.max(1, Math.round(geometry.h * pixelScale))];
     }
 
+    function drawTransition(ctx, placement, divider, edge, amplitude, softness, style, tint) {
+      const {height} = ctx.canvas;
+      const strip = document.createElement('canvas');
+      strip.width = edge * 2;
+      strip.height = height;
+      const layer = strip.getContext('2d');
+      layer.imageSmoothingQuality = 'high';
+      layer.filter = tint;
+      layer.drawImage(layers[1].photo, placement.x - divider + edge, placement.y, placement.w, placement.h);
+      layer.filter = 'none';
+      const mask = document.createElement('canvas');
+      mask.width = strip.width;
+      mask.height = height;
+      const maskContext = mask.getContext('2d');
+      const image = maskContext.createImageData(mask.width, height);
+      for (let y = 0; y < height; y++) {
+        const row = (y + .5) / height;
+        let shift = 0;
+        if (style === 'zigzag') shift = amplitude * (1 - 4 * Math.abs((row * 9) % 1 - .5));
+        if (style === 'fibers') {
+          const strand = Math.floor(row * 420);
+          const noise = (Math.sin(strand * 127.1 + 3) * 43758.5453) % 1;
+          shift = amplitude * (.30 * Math.sin(row * 85) + .16 * Math.sin(row * 257) + .50 * noise);
+        }
+        for (let x = 0; x < mask.width; x++) {
+          const distance = x + .5 - edge - shift;
+          const fraction = clamp(.5 + distance / Math.max(1, 2 * softness), 0, 1);
+          image.data[(y * mask.width + x) * 4 + 3] = 255 * fraction * fraction * (3 - 2 * fraction);
+        }
+      }
+      maskContext.putImageData(image, 0, 0);
+      layer.globalCompositeOperation = 'destination-in';
+      layer.drawImage(mask, 0, 0);
+      ctx.drawImage(strip, divider - edge, 0);
+    }
+
     function draw(target, viewport, boxes, split, stacked) {
       const ctx = target.getContext('2d');
       const {width, height} = target;
@@ -187,19 +278,28 @@
       const rx = width / viewport.w;
       const ry = height / viewport.h;
       const divider = Math.round(width * Number($('split').value) / 100);
-      boxes.forEach((b,i) => {
+      const feather = Number($('feather').value);
+      const style = $('edge-style').value;
+      const room = Math.min(divider, width - divider);
+      const amplitude = style === 'straight' ? 0 : Math.min(room / 2, width * (style === 'zigzag' ? .023 : .018));
+      const softness = Math.min(room - amplitude, width * feather / 200);
+      const edge = split ? Math.ceil(amplitude + softness) : 0;
+      const tint = stacked ? 'none' : 'sepia(' + $('sepia').value + '%)';
+      const placements = boxes.map(b => b && ({x:(b.x-viewport.x)*rx,y:(b.y-viewport.y)*ry,w:b.w*rx,h:b.h*ry}));
+      placements.forEach((b,i) => {
         if (!b) return;
         ctx.save();
         if (split) {
           ctx.beginPath();
-          ctx.rect(i ? divider : 0, 0, i ? width-divider : divider, height);
+          ctx.rect(i ? divider+edge : 0, 0, i ? width-divider-edge : divider+edge, height);
           ctx.clip();
         }
         ctx.globalAlpha = stacked && i === 1 && boxes[0] ? .5 : 1;
-        if (!stacked && Number($('sepia').value)) ctx.filter = 'sepia(' + $('sepia').value + '%)';
-        ctx.drawImage(layers[i].photo,(b.x-viewport.x)*rx,(b.y-viewport.y)*ry,b.w*rx,b.h*ry);
+        ctx.filter = tint;
+        ctx.drawImage(layers[i].photo,b.x,b.y,b.w,b.h);
         ctx.restore();
       });
+      if (edge) drawTransition(ctx, placements[1], divider, edge, amplitude, softness, style, tint);
       if (stacked) {
         const crop = bounds(boxes.filter(Boolean), true);
         if (crop.w > 0 && crop.h > 0) {
@@ -282,7 +382,7 @@
         $(field).disabled = !layer;
         $(field).value = (layer || defaultLayer())[field];
       }
-      for (const field of ['zoom','x','y','split','sepia']) {
+      for (const field of ['zoom','x','y','split','feather','sepia']) {
         $(field + '-value').textContent = new Intl.NumberFormat('id-ID',{maximumFractionDigits:1}).format(Number($(field).value)) + '%';
       }
       $('overlay').setAttribute('aria-pressed',overlay);
@@ -294,6 +394,193 @@
       const w = 640;
       return {x:0,y:0,w,h:w*photo.naturalHeight/photo.naturalWidth};
     }
+
+    function referenceBox(width, height, session) {
+      const photo = session.reference.photo;
+      const scale = Math.min(width / photo.naturalWidth, height / photo.naturalHeight) * session.zoom / 100;
+      const w = photo.naturalWidth * scale;
+      const h = photo.naturalHeight * scale;
+      return {x:(width - w)/2 + width*session.x,y:(height - h)/2 + height*session.y,w,h};
+    }
+
+    function cameraMessage(message, retry = false) {
+      $('camera-status').textContent = message;
+      $('camera-status').hidden = !message;
+      $('camera-retry').hidden = !retry;
+    }
+
+    function updateCamera() {
+      const session = cameraSession;
+      if (!session?.stream || !cameraVideo.videoWidth || !cameraVideo.videoHeight) return;
+      const [width,height] = fit({w:cameraVideo.videoWidth,h:cameraVideo.videoHeight},
+        Math.max(1,cameraStage.clientWidth),Math.max(1,cameraStage.clientHeight),Infinity,Infinity);
+      cameraFrame.style.width = width + 'px';
+      cameraFrame.style.height = height + 'px';
+      const placement = referenceBox(width, height, session);
+      const reference = session.reference.photo;
+      for (const [property,value] of Object.entries({left:placement.x,top:placement.y,width:placement.w,height:placement.h})) {
+        reference.style[property] = value + 'px';
+      }
+      reference.style.opacity = cameraOpacity / 100;
+      const ready = cameraVideo.readyState >= 2 && session.stream.getVideoTracks().some(track => track.readyState === 'live');
+      $('snap').disabled = !ready || session.capturing;
+      if (ready && !session.capturing) cameraMessage('');
+    }
+
+    function releaseCamera(session) {
+      const stream = session.stream;
+      session.stream = null;
+      stream?.getTracks().forEach(track => track.stop());
+      cameraVideo.srcObject = null;
+      cameraFrame.hidden = true;
+      $('snap').disabled = true;
+    }
+
+    function closeCamera() {
+      const session = cameraSession;
+      if (!session) return;
+      cameraSession = null;
+      releaseCamera(session);
+      session.reference.photo.remove();
+      camera.close();
+    }
+
+    async function startCamera() {
+      const session = cameraSession;
+      if (!session || session.stream || session.starting) return;
+      if (!navigator.mediaDevices?.getUserMedia) {
+        cameraMessage('Kamera tidak tersedia di sini. Buka link HTTPS Belah Foto di browser HP.');
+        return;
+      }
+      session.starting = true;
+      cameraMessage('Menunggu akses kamera…');
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio:false, video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1440}}
+        });
+        if (cameraSession !== session) {
+          stream.getTracks().forEach(track => track.stop());
+          return;
+        }
+        session.stream = stream;
+        stream.getVideoTracks().forEach(track => track.addEventListener('ended', () => {
+          if (cameraSession !== session || session.stream !== stream) return;
+          releaseCamera(session);
+          cameraMessage('Kamera terputus. Buka lagi untuk melanjutkan.', true);
+        }));
+        cameraFrame.style.width = '100%';
+        cameraFrame.style.height = '100%';
+        cameraFrame.hidden = false;
+        cameraVideo.srcObject = stream;
+        await cameraVideo.play();
+        if (cameraSession === session) updateCamera();
+      } catch (error) {
+        if (cameraSession !== session) return;
+        releaseCamera(session);
+        const message = {
+          NotAllowedError:'Akses kamera diblokir. Izinkan kamera di pengaturan browser, lalu coba lagi.',
+          NotFoundError:'Kamera tidak ditemukan di perangkat ini.',
+          NotReadableError:'Kamera sedang tidak bisa dipakai. Tutup aplikasi lain yang memakai kamera, lalu coba lagi.'
+        }[error.name] || 'Kamera gagal dibuka. Coba lagi dari browser HP.';
+        cameraMessage(message, true);
+      } finally {
+        session.starting = false;
+      }
+    }
+
+    $('open-camera').addEventListener('click',() => {
+      if (!layers[0]) {
+        $('camera-note').textContent = 'Pilih foto kiri dulu sebagai acuan kamera.';
+        $('file-left').focus();
+        return;
+      }
+      $('camera-note').textContent = '';
+      const reference = layers[0];
+      cameraSession = {reference, x:0, y:0, zoom:100, stream:null};
+      reference.photo.alt = '';
+      cameraFrame.append(reference.photo);
+      $('camera-zoom').value = 100;
+      $('camera-zoom-value').textContent = '100%';
+      camera.showModal();
+      startCamera();
+    });
+    $('close-camera').addEventListener('click',closeCamera);
+    camera.addEventListener('cancel',event => { event.preventDefault(); closeCamera(); });
+    camera.addEventListener('close',() => { if (!camera.open) closeCamera(); });
+    window.addEventListener('pagehide',closeCamera);
+    $('camera-retry').addEventListener('click',startCamera);
+    for (const eventName of ['loadedmetadata','loadeddata','playing','resize']) {
+      cameraVideo.addEventListener(eventName,updateCamera);
+    }
+    new ResizeObserver(updateCamera).observe(cameraStage);
+    $('camera-opacity').addEventListener('input',event => {
+      cameraOpacity = Number(event.target.value);
+      $('opacity-value').textContent = cameraOpacity + '%';
+      updateCamera();
+    });
+    $('camera-zoom').addEventListener('input',event => {
+      if (!cameraSession) return;
+      cameraSession.zoom = Number(event.target.value);
+      $('camera-zoom-value').textContent = cameraSession.zoom + '%';
+      updateCamera();
+    });
+    cameraFrame.addEventListener('pointerdown',event => {
+      const session = cameraSession;
+      if (!session?.stream || session.capturing || event.button !== 0) return;
+      cameraFrame.setPointerCapture(event.pointerId);
+      session.drag = {id:event.pointerId, x:event.clientX,y:event.clientY,startX:session.x,startY:session.y};
+    });
+    cameraFrame.addEventListener('pointermove',event => {
+      const session = cameraSession;
+      const drag = session?.drag;
+      if (!drag || drag.id !== event.pointerId) return;
+      session.x = clamp(drag.startX + (event.clientX-drag.x)/cameraFrame.clientWidth,-.48,.48);
+      session.y = clamp(drag.startY + (event.clientY-drag.y)/cameraFrame.clientHeight,-.48,.48);
+      updateCamera();
+    });
+    for (const name of ['pointerup','pointercancel','lostpointercapture']) {
+      cameraFrame.addEventListener(name,event => {
+        if (cameraSession?.drag?.id === event.pointerId) cameraSession.drag = null;
+      });
+    }
+    $('snap').addEventListener('click',async () => {
+      const session = cameraSession;
+      if (!session?.stream || session.capturing || cameraVideo.readyState < 2) return;
+      session.capturing = true;
+      session.drag = null;
+      $('snap').disabled = true;
+      cameraMessage('Menyiapkan hasil jepret…');
+      let url;
+      try {
+        const still = document.createElement('canvas');
+        still.width = cameraVideo.videoWidth;
+        still.height = cameraVideo.videoHeight;
+        still.getContext('2d').drawImage(cameraVideo, 0, 0);
+        const width = 640;
+        const height = width * still.height / still.width;
+        const reference = referenceBox(width,height,session);
+        const blob = await new Promise(resolve => still.toBlob(resolve,'image/jpeg',.95));
+        if (!blob) throw new Error('Camera frame could not be encoded');
+        if (cameraSession !== session) return;
+        url = URL.createObjectURL(blob);
+        const photo = await decode(url);
+        if (cameraSession !== session) return;
+        requests[1]++;
+        layers[0] = {...session.reference,base:reference,...defaultLayer()};
+        layers[1] = {photo,base:{x:0,y:0,w:width,h:height},name:'Jepretan kamera',...defaultLayer()};
+        overlay = false;
+        active = 1;
+        closeCamera();
+        sync();
+      } catch {
+        if (cameraSession !== session) return;
+        session.capturing = false;
+        updateCamera();
+        cameraMessage('Jepretan gagal disimpan. Coba jepret lagi.');
+      } finally {
+        if (url) URL.revokeObjectURL(url);
+      }
+    });
 
     sides.forEach((side,i) => {
       $('select-' + side).addEventListener('click',() => { active = i; sync(); });
@@ -308,6 +595,10 @@
         try {
           const photo = await decode(url);
           if (ticket !== requests[i]) return;
+          if (i === 0) {
+            closeCamera();
+            $('camera-note').textContent = '';
+          }
           layers[i] = {photo,base:home(photo),name:file.name,...defaultLayer()};
           active = i;
           sync();
@@ -323,12 +614,13 @@
       });
     });
 
-    for (const field of ['zoom','x','y','split','sepia']) {
+    for (const field of ['zoom','x','y','split','feather','sepia']) {
       $(field).addEventListener('input',() => {
         if (['zoom','x','y'].includes(field) && layers[active]) layers[active][field] = Number($(field).value);
         sync();
       });
     }
+    $('edge-style').addEventListener('change',schedule);
     $('show-years').addEventListener('change',sync);
     $('overlay').addEventListener('click',() => { overlay = !overlay; sync(); });
     $('reset').addEventListener('click',() => {
