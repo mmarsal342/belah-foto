@@ -125,6 +125,8 @@
     .style-picks { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; margin-bottom:.6rem }
     .collage-stage.glyph-edit canvas { touch-action:none; cursor:grab }
     .collage-stage.glyph-edit canvas:active { cursor:grabbing }
+    .glyph-ranges { display:grid; grid-template-columns:1fr 1fr; gap:0 12px }
+    .glyph-ranges .range { min-width:0 }
     .style-pick { display:grid; align-content:start; gap:3px; padding:.65rem; text-align:left; background:var(--style-paper); color:var(--style-ink); border-color:var(--style-border) }
     .style-pick[aria-pressed=true] { background:var(--style-paper); color:var(--style-ink); border-color:var(--style-ink); box-shadow:inset 0 0 0 1px var(--style-ink) }
     .style-pick small { font-size:.75rem; line-height:1.25 }
@@ -156,7 +158,7 @@
 </head>
 <body>
   <header><div class="bar">
-    <span class="brand"><span class="mark" aria-hidden="true"></span> Belah Foto <span class="version">v1.6</span></span>
+    <span class="brand"><span class="mark" aria-hidden="true"></span> Belah Foto <span class="version">v1.7</span></span>
     <span class="offline">Foto diproses di perangkat ini</span>
   </div></header>
   <main>
@@ -290,10 +292,18 @@
           <div id="collage-link-controls" hidden>
             <label class="range">Kerapatan kait <output id="collage-tightness-value" for="collage-tightness">48%</output><input id="collage-tightness" type="range" min="0" max="80" value="48"></label>
             <label class="range">Geser baris kedua <output id="collage-row-shift-value" for="collage-row-shift">0%</output><input id="collage-row-shift" type="range" min="-45" max="45" value="0"></label>
-            <label class="edge-style">Huruf yang digeser <select id="collage-glyph"></select></label>
-            <label class="range">Horizontal <output id="collage-glyph-x-value" for="collage-glyph-x">0%</output><input id="collage-glyph-x" type="range" min="-125" max="125" value="0"></label>
-            <label class="range">Vertikal <output id="collage-glyph-y-value" for="collage-glyph-y">0%</output><input id="collage-glyph-y" type="range" min="-125" max="125" value="0"></label>
-            <button id="collage-glyph-reset" type="button" class="subtle">Reset posisi huruf</button>
+            <label class="edge-style">Karakter yang diatur <select id="collage-glyph"></select></label>
+            <div class="glyph-ranges">
+              <label class="range">Horizontal <output id="collage-glyph-x-value" for="collage-glyph-x">0%</output><input id="collage-glyph-x" type="range" min="-125" max="125" value="0"></label>
+              <label class="range">Vertikal <output id="collage-glyph-y-value" for="collage-glyph-y">0%</output><input id="collage-glyph-y" type="range" min="-125" max="125" value="0"></label>
+              <label class="range">Ukuran <output id="collage-glyph-size-value" for="collage-glyph-size">100%</output><input id="collage-glyph-size" type="range" min="35" max="220" value="100"></label>
+              <label class="range">Kemiringan <output id="collage-glyph-angle-value" for="collage-glyph-angle">0°</output><input id="collage-glyph-angle" type="range" min="-60" max="60" value="0"></label>
+            </div>
+            <label class="edge-style">Lapisan karakter <select id="collage-glyph-layer"><option value="auto">Otomatis (saling kait)</option><option value="front">Depan</option><option value="back">Belakang</option></select></label>
+            <div class="editor-tools">
+              <button id="collage-glyph-reset-one" type="button" class="subtle">Reset karakter</button>
+              <button id="collage-glyph-reset" type="button" class="subtle">Reset semua</button>
+            </div>
             <p class="collage-note">Lo juga bisa sentuh dan geser huruf di pratinjau.</p>
           </div>
           <label class="edge-style">Font kolase<select id="collage-font" aria-describedby="collage-font-tip"><optgroup label="Tebal untuk kolase"><option value="anton">Anton</option><option value="archivoblack" selected>Archivo Black</option><option value="paytoneone">Paytone One</option><option value="delagothicone">Dela Gothic One</option></optgroup><optgroup label="Bulat dan playful"><option value="lilitaone">Lilita One</option><option value="titanone">Titan One</option></optgroup><optgroup label="Display dan retro"><option value="bungee">Bungee</option><option value="blackopsone">Black Ops One</option><option value="russoone">Russo One</option><option value="bowlbyonesc">Bowlby One SC</option></optgroup><optgroup label="Serif dan editorial"><option value="abrilfatface">Abril Fatface</option><option value="alfaslabone">Alfa Slab One</option></optgroup><optgroup label="Font bawaan perangkat"><option value="bold">Tebal klasik</option><option value="round">Bulat klasik</option><option value="serif">Serif klasik</option></optgroup></select></label>
@@ -2220,18 +2230,29 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       const segmenter=typeof Intl.Segmenter==='function' ? new Intl.Segmenter() : null;
       const characters=line=>segmenter ? Array.from(segmenter.segment(line),part=>part.segment) : Array.from(line);
       const manualPositions=new Map();
+      const defaultGlyph={x:0,y:0,size:100,angle:0,layer:'auto'};
+      const glyphSliders={x:'%',y:'%',size:'%',angle:'°'};
+      const glyphSettings=key=>manualPositions.get(key) || defaultGlyph;
+      function updateGlyph(key,changes) {
+        const settings={...glyphSettings(key),...changes};
+        if(Object.keys(defaultGlyph).every(field=>settings[field]===defaultGlyph[field])) manualPositions.delete(key);
+        else manualPositions.set(key,settings);
+      }
       const glyphStage=canvas.parentElement;
       let glyphView=null, glyphDrag=null;
 
       function glyphOffsets() {
         const key=ui('glyph').value;
-        const offset=manualPositions.get(key) || {x:0,y:0};
-        for (const axis of ['x','y']) {
-          const input=ui('glyph-'+axis);
+        const settings=glyphSettings(key);
+        for (const [field,unit] of Object.entries(glyphSliders)) {
+          const input=ui('glyph-'+field);
           input.disabled=!key;
-          input.value=Math.round(offset[axis]);
-          ui('glyph-'+axis+'-value').textContent=input.value+'%';
+          input.value=Math.round(settings[field]);
+          ui('glyph-'+field+'-value').textContent=input.value+unit;
         }
+        ui('glyph-layer').disabled=!key;
+        ui('glyph-layer').value=settings.layer;
+        ui('glyph-reset-one').disabled=!manualPositions.has(key);
         ui('glyph-reset').disabled=!manualPositions.size;
       }
 
@@ -2376,8 +2397,17 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         };
         const add=(m,row,index,x,y,group)=>{
           const key=row+':'+index;
-          const offsets=manualPositions.get(key) || {x:0,y:0};
-          items.push({...m,key,x:x+offsets.x*unit/100,y:y+offsets.y*unit/100,group});
+          const settings=glyphSettings(key);
+          const zoom=settings.size/100;
+          const angle=settings.angle*Math.PI/180;
+          const mx=(m.right-m.left)/2, my=(m.descent-m.ascent)/2;
+          const cx=x+mx+settings.x*unit/100, cy=y+my+settings.y*unit/100;
+          const rx=(m.left+m.right)*zoom/2, ry=(m.ascent+m.descent)*zoom/2;
+          const cos=Math.cos(angle), sin=Math.sin(angle);
+          const extentX=Math.abs(cos)*rx+Math.abs(sin)*ry;
+          const extentY=Math.abs(sin)*rx+Math.abs(cos)*ry;
+          const layer=settings.layer==='front' ? 2 : settings.layer==='back' ? -1 : group;
+          items.push({text:m.text,key,layer,zoom,angle,mx,my,cx,cy,rx,ry,cos,sin,extentX,extentY});
         };
         if(rows) {
           const rowMetrics=lines.map(shape);
@@ -2406,11 +2436,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           });
         }
         if (!items.length) return null;
-        const padding=10;
-        const left=Math.min(...items.map(m=>m.x-m.left))-padding;
-        const top=Math.min(...items.map(m=>m.y-m.ascent))-padding;
-        const width=Math.max(...items.map(m=>m.x+m.right))-left+padding;
-        const height=Math.max(...items.map(m=>m.y+m.descent))-top+padding;
+        const padding=12;
+        const left=Math.min(...items.map(m=>m.cx-m.extentX))-padding;
+        const top=Math.min(...items.map(m=>m.cy-m.extentY))-padding;
+        const width=Math.max(...items.map(m=>m.cx+m.extentX))-left+padding;
+        const height=Math.max(...items.map(m=>m.cy+m.extentY))-top+padding;
         const scale=2350/Math.max(width,height);
         const mask=makeCanvas(Math.ceil(width*scale),Math.ceil(height*scale));
         const paint=(ctx,group,outline=false)=>{
@@ -2424,32 +2454,38 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           ctx.lineJoin='round';
           ctx.lineWidth=4;
           for (const item of items) {
-            if(group!==null && item.group!==group) continue;
-            if(outline)ctx.strokeText(item.text,item.x,item.y);
-            else ctx.fillText(item.text,item.x,item.y);
+            if(group!==null && item.layer!==group) continue;
+            ctx.save();
+            ctx.translate(item.cx,item.cy);
+            ctx.rotate(item.angle);
+            ctx.scale(item.zoom,item.zoom);
+            if(outline)ctx.strokeText(item.text,-item.mx,-item.my);
+            else ctx.fillText(item.text,-item.mx,-item.my);
+            ctx.restore();
           }
           ctx.restore();
         };
         paint(mask.getContext('2d'),null);
         const targets=items.map(m=>({
-          key:m.key,group:m.group,x0:(m.x-m.left-left)*scale,x1:(m.x+m.right-left)*scale,
-          y0:(m.y-m.ascent-top)*scale,y1:(m.y+m.descent-top)*scale
+          key:m.key,layer:m.layer,cx:(m.cx-left)*scale,cy:(m.cy-top)*scale,
+          rx:m.rx*scale,ry:m.ry*scale,cos:m.cos,sin:m.sin
         }));
-        return {mask,rows,paint,targets,unit:unit*scale,groups:items.some(m=>m.group===1) ? 2 : 1};
+        return {mask,rows,paint,targets,unit:unit*scale,groups:new Set(items.map(m=>m.layer))};
       }
 
       function weaveTiles(tiles,linked) {
-        if(linked.groups===1) return tiles;
+        if(linked.groups.size===1) return tiles;
         const {width,height}=tiles;
         const woven=makeCanvas(width,height);
         const result=woven.getContext('2d');
         const pass=makeCanvas(width,height);
         const layer=pass.getContext('2d');
         function show(group,front=false) {
+          if(!linked.groups.has(group)) return;
           layer.clearRect(0,0,width,height);
           linked.paint(layer,group);
           layer.globalCompositeOperation='source-in';
-          if('filter' in layer) layer.filter=group===0 ? 'brightness(1.08)' : 'brightness(.93)';
+          if('filter' in layer) layer.filter=group===0 || group===2 ? 'brightness(1.08)' : 'brightness(.93)';
           layer.drawImage(tiles,0,0);
           layer.globalCompositeOperation='source-over';
           if('filter' in layer) layer.filter='none';
@@ -2463,9 +2499,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           result.drawImage(pass,0,0);
           result.restore();
         }
+        show(-1);
         show(0);
         show(1);
-        show(0,true);
+        if(linked.groups.has(1)) show(0,true);
+        show(2);
         pass.width=pass.height=1;
         return woven;
       }
@@ -2700,14 +2738,20 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         });
       }
       ui('glyph').addEventListener('change',glyphOffsets);
-      for (const axis of ['x','y']) {
-        ui('glyph-'+axis).addEventListener('input',event=>{
-          const key=ui('glyph').value;
-          const previous=manualPositions.get(key) || {x:0,y:0};
-          manualPositions.set(key,{...previous,[axis]:Number(event.target.value)});
+      for (const field of Object.keys(glyphSliders)) {
+        ui('glyph-'+field).addEventListener('input',event=>{
+          updateGlyph(ui('glyph').value,{[field]:Number(event.target.value)});
           queue();
         });
       }
+      ui('glyph-layer').addEventListener('change',event=>{
+        updateGlyph(ui('glyph').value,{layer:event.target.value});
+        queue();
+      });
+      ui('glyph-reset-one').addEventListener('click',()=>{
+        manualPositions.delete(ui('glyph').value);
+        queue();
+      });
       ui('glyph-reset').addEventListener('click',()=>{
         manualPositions.clear();
         queue();
@@ -2720,19 +2764,22 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         const x=((event.clientX-rect.left)*px-inset)/sx;
         const y=((event.clientY-rect.top)*py-inset)/sy;
         const front=(rows ? x<w/2 : y<h/2) ? 0 : 1;
-        const hits=targets.filter(g=>g.x0<=x && x<=g.x1 && g.y0<=y && y<=g.y1);
-        const target=hits.find(g=>g.group===front) || hits[0];
+        const hits=targets.filter(g=>{
+          const dx=x-g.cx, dy=y-g.cy;
+          return Math.abs(dx*g.cos+dy*g.sin)<=g.rx && Math.abs(dy*g.cos-dx*g.sin)<=g.ry;
+        });
+        const target=[2,front,1-front,-1].map(layer=>hits.find(g=>g.layer===layer)).find(Boolean);
         if(!target)return;
         ui('glyph').value=target.key;
         glyphOffsets();
         glyphDrag={id:event.pointerId,key:target.key,x:event.clientX,y:event.clientY,
-          start:manualPositions.get(target.key)||{x:0,y:0},dx:100*px/(sx*unit),dy:100*py/(sy*unit)};
+          start:glyphSettings(target.key),dx:100*px/(sx*unit),dy:100*py/(sy*unit)};
         glyphStage.setPointerCapture(event.pointerId);
       });
       glyphStage.addEventListener('pointermove',event=>{
         if(glyphDrag?.id!==event.pointerId)return;
         const {key,x,y,start,dx,dy}=glyphDrag;
-        manualPositions.set(key,{
+        updateGlyph(key,{
           x:clamp(start.x+(event.clientX-x)*dx,-125,125),
           y:clamp(start.y+(event.clientY-y)*dy,-125,125)
         });
