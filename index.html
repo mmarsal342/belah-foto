@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Gabungkan dua foto, atur garis belah, dan simpan hasilnya sebagai PNG.">
+  <title>Belah Foto — Editor before &amp; after</title>
+  <style>
+    :root { color-scheme: light; --ink:#28231f; --muted:#685b50; --paper:#f4efe6; --card:#fffcf6; --line:#ddd2c2; --accent:#984526; --wash:#f3e3d6 }
+    *, *::before, *::after { box-sizing:border-box }
+    body { margin:0; background:var(--paper); color:var(--ink); font:16px/1.45 system-ui,sans-serif }
+    button,input { font:inherit }
+    button { cursor:pointer }
+    button, input[type=text] { border:1px solid var(--line); border-radius:9px; padding:.52rem .75rem; background:var(--card); color:var(--ink) }
+    button:hover { border-color:var(--accent) }
+    button[aria-pressed=true] { background:var(--wash); border-color:#ac684a; color:#71341d }
+    button:disabled { cursor:default; opacity:.55 }
+    :focus-visible { outline:3px solid #ad562f; outline-offset:3px }
+    header { border-bottom:1px solid var(--line); background:var(--card) }
+    .bar, main { width:min(1480px,100%); margin:auto; padding-inline:clamp(18px,3vw,48px) }
+    .bar { display:flex; justify-content:space-between; gap:14px; align-items:center; min-height:66px }
+    .brand { display:flex; align-items:center; gap:10px; font-weight:760 }
+    .mark { width:24px; height:19px; display:inline-block; border:1.5px solid var(--accent); border-radius:3px; background:linear-gradient(90deg,var(--accent) 48%,transparent 48%) }
+    .offline { font-size:.85rem; color:var(--muted) }
+    main { padding-block:clamp(22px,3vw,40px) }
+    .intro { display:flex; align-items:end; justify-content:space-between; gap:14px; margin-bottom:20px }
+    h1 { margin:0; font:500 clamp(2rem,4vw,3.55rem)/1.08 Georgia,serif; letter-spacing:-.045em }
+    .intro p { margin:7px 0 0; color:var(--muted) }
+    .grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(290px,328px); gap:18px; align-items:start }
+    .editor, .settings { border:1px solid var(--line); border-radius:14px; background:var(--card); overflow:hidden }
+    .editor-head, .editor-foot { padding:12px 16px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap }
+    .editor-head { border-bottom:1px solid var(--line) }
+    .editor-foot { border-top:1px solid var(--line); color:var(--muted); font-size:.87rem }
+    .editor-head button { font-size:.875rem }
+    .stage { height:clamp(300px,57vh,690px); padding:18px; display:grid; place-items:center; background:#241f1b; color:#fff1de }
+    .stage canvas { display:block; max-width:100%; max-height:100%; touch-action:none; cursor:grab }
+    .stage canvas:active { cursor:grabbing }
+    .stage canvas[hidden] { display:none }
+    .stage p { text-align:center; margin:0 }
+    .settings section { padding:13px 15px; border-bottom:1px solid var(--line) }
+    .settings h2 { font-size:.96rem; margin:0 0 9px }
+    .files,.years { display:grid; grid-template-columns:1fr 1fr; gap:8px }
+    .file { position:relative; cursor:pointer; display:grid; gap:3px; min-width:0; padding:8px; border:1px dashed #bca891; border-radius:8px; font-size:.875rem }
+    .file:is(:hover,:focus-within) { border-color:var(--accent); background:var(--wash) }
+    .file input { position:absolute; width:100%; height:100%; inset:0; opacity:0; cursor:pointer }
+    .file span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted); font-size:.8125rem }
+    .range { display:grid; grid-template-columns:1fr auto; gap:0 8px; align-items:center; margin-top:4px; font-size:.875rem }
+    .range input { grid-column:1/-1; width:100%; margin:1px 0 3px; height:20px }
+    input[type=range], input[type=checkbox] { accent-color:var(--accent) }
+    output { color:var(--muted); font-variant-numeric:tabular-nums }
+    .segments { display:flex; gap:6px; margin-bottom:6px }
+    .segments button { flex:1; font-size:.875rem; padding:.36rem }
+    .row { display:flex; justify-content:space-between; align-items:center; gap:6px }
+    .subtle { border:0; padding:2px 0; background:transparent; color:var(--accent); font-size:.875rem }
+    .subtle:hover { text-decoration:underline }
+    .row h2 { margin:0 }
+    .years { margin-top:8px }
+    .years label { font-size:.875rem; color:var(--muted) }
+    .years input { width:100%; margin-top:3px; padding:.3rem .5rem }
+    .check { display:flex; gap:6px; align-items:center; font-size:.875rem; margin-top:4px }
+    .actions { padding:13px 15px }
+    .download { width:100%; border-color:var(--accent); color:#fff9f1; background:var(--accent); font-weight:700 }
+    .download:hover:enabled { background:#74341d }
+    #status { color:#7c331d; font-size:.875rem; margin:7px 0 0 }
+    #status:empty { display:none }
+    @media (max-width:790px) {
+      .grid { grid-template-columns:1fr }
+      .stage { height:clamp(230px,52vw,400px); padding:10px }
+    }
+    @media (max-width:480px) {
+      .offline { display:none }
+      .intro { align-items:start; flex-direction:column }
+      .bar { min-height:50px }
+    }
+  </style>
+</head>
+<body>
+  <header><div class="bar">
+    <span class="brand"><span class="mark" aria-hidden="true"></span> Belah Foto</span>
+    <span class="offline">Foto diproses di perangkat ini</span>
+  </div></header>
+  <main>
+    <div class="intro">
+      <div><h1>Editor before &amp; after</h1><p>Gabungkan dua foto dalam satu bingkai.</p></div>
+    </div>
+    <div class="grid">
+      <div class="editor">
+        <div class="editor-head">
+          <strong>Pratinjau</strong>
+          <button id="overlay" type="button" aria-pressed="false">Tumpuk foto</button>
+        </div>
+        <div id="stage" class="stage">
+          <canvas id="preview" role="img" aria-label="Pratinjau gabungan foto kiri dan kanan" hidden></canvas>
+          <p id="empty" role="status">Pilih dua foto untuk mulai.</p>
+        </div>
+        <div class="editor-foot"><span id="hint">Geser foto aktif langsung di pratinjau.</span><span id="size"></span></div>
+      </div>
+      <aside class="settings" aria-label="Pengaturan foto">
+        <section>
+          <h2>Foto sumber</h2>
+          <div class="files">
+            <label class="file"><strong>Foto kiri</strong><span id="name-left">Pilih gambar</span><input id="file-left" type="file" accept="image/*" aria-label="Pilih foto kiri"></label>
+            <label class="file"><strong>Foto kanan</strong><span id="name-right">Pilih gambar</span><input id="file-right" type="file" accept="image/*" aria-label="Pilih foto kanan"></label>
+          </div>
+        </section>
+        <section>
+          <h2>Garis belah</h2>
+          <label class="range">Posisi <output id="split-value" for="split"></output><input id="split" type="range" min="1" max="99" step=".1" value="50"></label>
+        </section>
+        <section>
+          <div class="row"><h2>Posisi dan skala</h2><button class="subtle" id="reset" type="button">Reset posisi</button></div>
+          <div class="segments" role="group" aria-label="Foto yang diatur">
+            <button id="select-left" type="button" aria-pressed="false">Foto kiri</button><button id="select-right" type="button" aria-pressed="true">Foto kanan</button>
+          </div>
+          <label class="range">Skala <output id="zoom-value" for="zoom"></output><input id="zoom" type="range" min="25" max="250" value="100"></label>
+          <label class="range">Horizontal <output id="x-value" for="x"></output><input id="x" type="range" min="-150" max="150" step=".1" value="0"></label>
+          <label class="range">Vertikal <output id="y-value" for="y"></output><input id="y" type="range" min="-150" max="150" step=".1" value="0"></label>
+        </section>
+        <section>
+          <h2>Sepia dan tahun</h2>
+          <label class="range">Sepia <output id="sepia-value" for="sepia"></output><input id="sepia" type="range" min="0" max="100" value="64"></label>
+          <label class="check"><input id="show-years" type="checkbox" checked> Tampilkan tahun</label>
+          <div class="years">
+            <label>Tahun kiri <input id="year-left" type="text" inputmode="numeric" maxlength="4" placeholder="2018"></label>
+            <label>Tahun kanan <input id="year-right" type="text" inputmode="numeric" maxlength="4" placeholder="2026"></label>
+          </div>
+        </section>
+        <div class="actions"><button id="download" class="download" type="button" disabled>Unduh PNG</button><p id="status" role="status"></p></div>
+      </aside>
+    </div>
+  </main>
+  <script>
+    const defaultLayer = () => ({zoom:100, x:0, y:0});
+    const sides = ['left', 'right'];
+    let layers = [null, null];
+    let active = 1;
+    let overlay = false;
+    let currentView = null;
+    let drag = null;
+    let scheduled = false;
+    let saving = false;
+    const requests = [0, 0];
+    const canvas = $('preview');
+    const stage = $('stage');
+
+    function decode(url) {
+      return new Promise((resolve, reject) => {
+        const photo = new Image();
+        photo.onload = () => resolve(photo);
+        photo.onerror = reject;
+        photo.src = url;
+      });
+    }
+
+    function box(layer) {
+      const base = layer.base;
+      const scale = layer.zoom / 100;
+      return {
+        x:base.x + base.w * (layer.x / 100 + (1 - scale) / 2),
+        y:base.y + base.w * layer.y / 100 + base.h * (1 - scale) / 2,
+        w:base.w * scale, h:base.h * scale
+      };
+    }
+
+    function bounds(boxes, intersect) {
+      const near = intersect ? Math.max : Math.min;
+      const far = intersect ? Math.min : Math.max;
+      const x = near(...boxes.map(b => b.x));
+      const y = near(...boxes.map(b => b.y));
+      const right = far(...boxes.map(b => b.x + b.w));
+      const bottom = far(...boxes.map(b => b.y + b.h));
+      return {x, y, w:right-x, h:bottom-y};
+    }
+
+    function fit(geometry, maxWidth, maxHeight, maximumArea, density) {
+      const cssScale = Math.min(maxWidth / geometry.w, maxHeight / geometry.h);
+      const pixelScale = Math.min(cssScale, Math.sqrt(maximumArea / (geometry.w * geometry.h)), density);
+      return [Math.max(1, Math.round(geometry.w * pixelScale)), Math.max(1, Math.round(geometry.h * pixelScale))];
+    }
+
+    function draw(target, viewport, boxes, split, stacked) {
+      const ctx = target.getContext('2d');
+      const {width, height} = target;
+      ctx.setTransform(1,0,0,1,0,0);
+      ctx.clearRect(0,0,width,height);
+      ctx.imageSmoothingQuality = 'high';
+      const rx = width / viewport.w;
+      const ry = height / viewport.h;
+      const divider = Math.round(width * Number($('split').value) / 100);
+      boxes.forEach((b,i) => {
+        if (!b) return;
+        ctx.save();
+        if (split) {
+          ctx.beginPath();
+          ctx.rect(i ? divider : 0, 0, i ? width-divider : divider, height);
+          ctx.clip();
+        }
+        ctx.globalAlpha = stacked && i === 1 && boxes[0] ? .5 : 1;
+        if (!stacked && Number($('sepia').value)) ctx.filter = 'sepia(' + $('sepia').value + '%)';
+        ctx.drawImage(layers[i].photo,(b.x-viewport.x)*rx,(b.y-viewport.y)*ry,b.w*rx,b.h*ry);
+        ctx.restore();
+      });
+      if (stacked) {
+        const crop = bounds(boxes.filter(Boolean), true);
+        if (crop.w > 0 && crop.h > 0) {
+          ctx.strokeStyle = '#fff1da';
+          ctx.lineWidth = Math.max(1, width / 600);
+          ctx.setLineDash([8, 6]);
+          ctx.strokeRect((crop.x-viewport.x)*rx,(crop.y-viewport.y)*ry,crop.w*rx,crop.h*ry);
+          ctx.setLineDash([]);
+        }
+      }
+      if (!split || !$('show-years').checked) return;
+      const typeSize = Math.max(1, Math.min(width*.043,height*.08));
+      const inset = Math.max(1, Math.min(width*.03,height*.06));
+      ctx.font = '700 ' + typeSize + 'px system-ui, sans-serif';
+      ctx.textBaseline = 'bottom';
+      ctx.fillStyle = '#fff3de';
+      ctx.shadowColor = '#25180e';
+      ctx.shadowBlur = typeSize*.17;
+      ctx.shadowOffsetY = typeSize*.035;
+      sides.forEach((side,i) => {
+        const available = (i ? width-divider : divider) - inset*1.5;
+        const year = $('year-' + side).value.trim();
+        if (!year || available < typeSize) return;
+        ctx.textAlign = i ? 'right' : 'left';
+        ctx.fillText(year, i ? width-inset : inset, height-inset, available);
+      });
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetY = 0;
+    }
+
+    function metrics() {
+      const boxes = layers.map(layer => layer && box(layer));
+      const valid = boxes.filter(Boolean);
+      const crop = valid.length ? bounds(valid, true) : null;
+      const ready = valid.length === 2 && crop.w > 1 && crop.h > 1;
+      const view = overlay && valid.length ? bounds(valid, false) : ready ? crop : valid.length === 1 ? valid[0] : null;
+      const density = ready ? Math.max(...boxes.map((b,i) => layers[i].photo.naturalWidth/b.w)) : 1;
+      const size = ready ? fit(crop, 8192, 8192, 24000000, density) : null;
+      return {boxes, crop, ready, view, size};
+    }
+
+    function render() {
+      scheduled = false;
+      const m = metrics();
+      currentView = m.view;
+      $('download').disabled = !m.ready || saving;
+      $('size').textContent = m.size ? m.size.join(' × ') + ' px' : '';
+      $('hint').textContent = overlay ? 'Garis putus-putus menunjukkan batas potong.' : 'Geser foto aktif langsung di pratinjau.';
+      canvas.hidden = !m.view;
+      $('empty').hidden = Boolean(m.view);
+      if (!m.view) {
+        $('empty').textContent = layers.every(Boolean) ? 'Foto belum bertumpuk. Atur posisi atau pilih Tumpuk foto.' : 'Pilih dua foto untuk mulai.';
+        return;
+      }
+      const style = getComputedStyle(stage);
+      const cssWidth = stage.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const cssHeight = stage.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      const displaySize = fit(m.view, Math.max(cssWidth,1), Math.max(cssHeight,1), Infinity, Infinity);
+      const ratio = Math.min(devicePixelRatio || 1, 2);
+      [canvas.width,canvas.height] = displaySize.map(n => Math.max(1, Math.round(n*ratio)));
+      canvas.style.width = displaySize[0] + 'px';
+      canvas.style.height = displaySize[1] + 'px';
+      draw(canvas,m.view,m.boxes,m.ready && !overlay,overlay);
+    }
+
+    function schedule() {
+      if (scheduled) return;
+      scheduled = true;
+      requestAnimationFrame(render);
+    }
+
+    function sync() {
+      sides.forEach((side,i) => {
+        $('select-' + side).setAttribute('aria-pressed',i === active);
+        $('name-' + side).textContent = layers[i]?.name || 'Pilih gambar';
+        $('name-' + side).title = layers[i]?.name || '';
+      });
+      const layer = layers[active];
+      for (const field of ['zoom','x','y']) {
+        $(field).disabled = !layer;
+        $(field).value = (layer || defaultLayer())[field];
+      }
+      for (const field of ['zoom','x','y','split','sepia']) {
+        $(field + '-value').textContent = new Intl.NumberFormat('id-ID',{maximumFractionDigits:1}).format(Number($(field).value)) + '%';
+      }
+      $('overlay').setAttribute('aria-pressed',overlay);
+      for (const side of sides) $('year-' + side).disabled = !$('show-years').checked;
+      schedule();
+    }
+
+    function home(photo) {
+      const w = 640;
+      return {x:0,y:0,w,h:w*photo.naturalHeight/photo.naturalWidth};
+    }
+
+    sides.forEach((side,i) => {
+      $('select-' + side).addEventListener('click',() => { active = i; sync(); });
+      $('file-' + side).addEventListener('change',async event => {
+        const input = event.currentTarget;
+        const file = input.files[0];
+        if (!file) return;
+        input.value = '';
+        const ticket = ++requests[i];
+        const url = URL.createObjectURL(file);
+        $('status').textContent = '';
+        try {
+          const photo = await decode(url);
+          if (ticket !== requests[i]) return;
+          layers[i] = {photo,base:home(photo),name:file.name,...defaultLayer()};
+          active = i;
+          sync();
+        } catch {
+          if (ticket === requests[i]) $('status').textContent = 'Foto gagal dibuka. Coba pilih file JPG, PNG, atau WebP.';
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+      });
+      $('year-' + side).addEventListener('input',event => {
+        event.target.value = event.target.value.replace(/\D/g,'');
+        schedule();
+      });
+    });
+
+    for (const field of ['zoom','x','y','split','sepia']) {
+      $(field).addEventListener('input',() => {
+        if (['zoom','x','y'].includes(field) && layers[active]) layers[active][field] = Number($(field).value);
+        sync();
+      });
+    }
+    $('show-years').addEventListener('change',sync);
+    $('overlay').addEventListener('click',() => { overlay = !overlay; sync(); });
+    $('reset').addEventListener('click',() => {
+      for (const layer of layers) if (layer) Object.assign(layer,defaultLayer());
+      sync();
+    });
+    canvas.addEventListener('pointerdown',event => {
+      const layer = layers[active];
+      if (!layer || event.button !== 0 || !currentView) return;
+      canvas.setPointerCapture(event.pointerId);
+      const rect = canvas.getBoundingClientRect();
+      drag = {layer, id:event.pointerId, x:event.clientX, y:event.clientY, startX:layer.x, startY:layer.y,
+        dx:100*currentView.w/(rect.width*layer.base.w), dy:100*currentView.h/(rect.height*layer.base.w)};
+    });
+    canvas.addEventListener('pointermove',event => {
+      if (!drag || drag.id !== event.pointerId) return;
+      drag.layer.x = clamp(drag.startX + (event.clientX-drag.x)*drag.dx,-150,150);
+      drag.layer.y = clamp(drag.startY + (event.clientY-drag.y)*drag.dy,-150,150);
+      sync();
+    });
+    for (const eventName of ['pointerup','pointercancel','lostpointercapture']) {
+      canvas.addEventListener(eventName, event => { if (drag?.id === event.pointerId) drag = null; });
+    }
+    $('download').addEventListener('click',() => {
+      const m = metrics();
+      if (!m.ready || saving) return;
+      saving = true;
+      $('status').textContent = '';
+      schedule();
+      const result = document.createElement('canvas');
+      [result.width,result.height] = m.size;
+      draw(result,m.crop,m.boxes,true,false);
+      const years = sides.map(side => $('year-' + side).value).filter(Boolean);
+      result.toBlob(blob => {
+        saving = false;
+        schedule();
+        if (!blob) {
+          $('status').textContent = 'PNG gagal disimpan. Coba lagi.';
+          return;
+        }
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = (years.length ? 'belah-foto-' + years.join('-') : 'belah-foto') + '.png';
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url),30000);
+      },'image/png');
+    });
+    new ResizeObserver(schedule).observe(stage);
+    sync();
+  </script>
+</body>
+</html>
